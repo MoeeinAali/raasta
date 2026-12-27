@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { message } from "../shared/messages.js";
-import { parseWebviewMessage, type DiffContent, type DiffMessage } from "../shared/protocol.js";
+import { parseWebviewMessage, type DiffContent, type DiffMessage, type DiffSide } from "../shared/protocol.js";
+import { keyOf, type Pair } from "./diff-sides.js";
 import { LARGE_FILE_BYTES } from "./editor-provider.js";
 import { headOf, onRepositoryChange, workingFile } from "./git.js";
 import { formatOf, interfaceLocale, nameOf, openLink, pageHtml, preparePage } from "./page.js";
@@ -11,13 +12,15 @@ export const DIFF_TYPE = "raasta.diff";
 
 const UPDATE_DELAY_MS = 50;
 
-interface Pair {
-  original: vscode.Uri;
-  modified: vscode.Uri;
+type Uris = Pair<vscode.Uri>;
+
+/** One half of a diff, on a page of its own. */
+interface Half {
+  readonly side: DiffSide;
+  onScroll(position: number): void;
 }
 
 export const isMarkdown = (uri: vscode.Uri) => /\.mdx?$/i.test(uri.path);
-const keyOf = (pair: Pair) => `${pair.original.toString()}\n${pair.modified.toString()}`;
 const warn = (key: Parameters<typeof message>[1], ...values: string[]) =>
   void vscode.window.showWarningMessage(message(interfaceLocale(), key, ...values));
 
@@ -26,7 +29,7 @@ const warn = (key: Parameters<typeof message>[1], ...values: string[]) =>
  * VS Code lets only its own extensions replace the diff editor.
  */
 export class RaastaDiffs implements vscode.WebviewPanelSerializer<unknown> {
-  private readonly panels = new Map<vscode.WebviewPanel, Pair>();
+  private readonly panels = new Map<vscode.WebviewPanel, Uris>();
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -46,6 +49,16 @@ export class RaastaDiffs implements vscode.WebviewPanelSerializer<unknown> {
     const title = message(interfaceLocale(), "changesTitle", nameOf(pair.modified));
     const options = { retainContextWhenHidden: true, enableFindWidget: true };
     this.fill(vscode.window.createWebviewPanel(DIFF_TYPE, title, vscode.ViewColumn.Active, options), pair);
+  }
+
+  /** Show the changes in the two panels of a diff that VS Code opened in a custom editor. */
+  showSides(panels: Pair<vscode.WebviewPanel>, uris: Uris): void {
+    const show = (side: DiffSide, other: DiffSide) =>
+      this.connect(panels[side], uris, {
+        side,
+        onScroll: (position) => post[other]({ type: "scroll", position }),
+      });
+    const post = { original: show("original", "modified"), modified: show("modified", "original") };
   }
 
   /** The changes in the active tab as text. */
@@ -69,16 +82,25 @@ export class RaastaDiffs implements vscode.WebviewPanelSerializer<unknown> {
     this.fill(panel, pair);
   }
 
-  private active(): Pair | undefined {
+  private active(): Uris | undefined {
     return [...this.panels].find(([panel]) => panel.active)?.[1];
   }
 
-  private async openText({ original, modified }: Pair): Promise<void> {
+  private async openText({ original, modified }: Uris): Promise<void> {
     const title = message(interfaceLocale(), "changesTitle", nameOf(modified));
-    await vscode.commands.executeCommand("vscode.diff", original, modified, title);
+    // Without `override`, the user's `workbench.diffEditorAssociations` could open the diff in Raasta again.
+    await vscode.commands.executeCommand("vscode.diff", original, modified, title, { override: true });
   }
 
-  private fill(panel: vscode.WebviewPanel, pair: Pair): void {
+  private fill(panel: vscode.WebviewPanel, pair: Uris): void {
+    this.panels.set(panel, pair);
+    panel.iconPath = new vscode.ThemeIcon("diff-single");
+    panel.onDidDispose(() => this.panels.delete(panel));
+    this.connect(panel, pair);
+  }
+
+  /** Load the page into a panel and keep it up to date. Returns how to send it a message. */
+  private connect(panel: vscode.WebviewPanel, pair: Uris, half?: Half): (message: DiffMessage) => void {
     const { webview } = panel;
     const file = workingFile(pair.modified);
     const bases = preparePage(webview, this.extensionUri, file);
@@ -95,8 +117,6 @@ export class RaastaDiffs implements vscode.WebviewPanelSerializer<unknown> {
     const isOurs = (uri: vscode.Uri) =>
       uri.toString() === pair.modified.toString() || uri.toString() === pair.original.toString();
 
-    this.panels.set(panel, pair);
-    panel.iconPath = new vscode.ThemeIcon("diff-single");
     const subscriptions = [
       webview.onDidReceiveMessage(async (raw: unknown) => {
         const m = parseWebviewMessage(raw);
@@ -109,7 +129,9 @@ export class RaastaDiffs implements vscode.WebviewPanelSerializer<unknown> {
               format: formatOf(pair.modified),
               locale: interfaceLocale(),
               view: readView(),
-              layout: readDiffLayout(),
+              // Each half is one column of the same comparison, so that their rows line up.
+              layout: half ? "split" : readDiffLayout(),
+              side: half?.side,
               ...bases,
             });
           case "theme":
@@ -118,6 +140,8 @@ export class RaastaDiffs implements vscode.WebviewPanelSerializer<unknown> {
             return openLink(m.href, file);
           case "showSource":
             return this.openText(pair);
+          case "scroll":
+            return half?.onScroll(m.position);
           case "layout":
             return saveView({ diffLayout: m.layout }).catch((error: unknown) => {
               void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
@@ -129,7 +153,7 @@ export class RaastaDiffs implements vscode.WebviewPanelSerializer<unknown> {
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration("raasta.interfaceLanguage")) post({ type: "locale", locale: interfaceLocale() });
-        if (e.affectsConfiguration("raasta.diffLayout")) post({ type: "layout", layout: readDiffLayout() });
+        if (!half && e.affectsConfiguration("raasta.diffLayout")) post({ type: "layout", layout: readDiffLayout() });
         if (VIEW_SETTINGS.some((name) => e.affectsConfiguration(`raasta.${name}`)))
           post({ type: "view", view: readView() });
       }),
@@ -146,17 +170,17 @@ export class RaastaDiffs implements vscode.WebviewPanelSerializer<unknown> {
     ];
     panel.onDidDispose(() => {
       clearTimeout(update);
-      this.panels.delete(panel);
       vscode.Disposable.from(...subscriptions).dispose();
     });
     webview.html = pageHtml(webview, this.extensionUri, "diff.js");
+    return post;
   }
 }
 
 type Problem = "changesLarge" | "changesUnreadable";
 
 /** Both versions, or why they can't be compared. After a restart, the file or its repository may be gone. */
-async function read({ original, modified }: Pair): Promise<DiffContent & { reason?: Problem }> {
+async function read({ original, modified }: Uris): Promise<DiffContent & { reason?: Problem }> {
   const problem = (reason: Problem) => {
     return { type: "problem", text: message(interfaceLocale(), reason, nameOf(modified)), reason } as const;
   };

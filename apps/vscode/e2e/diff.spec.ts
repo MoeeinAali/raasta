@@ -1,16 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { renameSync, rmSync } from "node:fs";
+import { commit, compare, git, marks } from "./diffs.js";
 import { expect, test, type EditorView, type Workbench } from "./harness.js";
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], {
-    cwd,
-  });
-const commit = (dir: string) => {
-  git(dir, "init", "-q");
-  git(dir, "add", ".");
-  git(dir, "commit", "-qm", "x");
-};
 
 async function changes(bench: Workbench, group = 1): Promise<EditorView> {
   await expect
@@ -20,16 +11,6 @@ async function changes(bench: Workbench, group = 1): Promise<EditorView> {
   await expect(view.root).toHaveClass("raasta-diff");
   return view;
 }
-const marks = (view: EditorView, mark: string) =>
-  view.frame.locator(`[data-rst-diff="${mark}"]`).evaluateAll((all) => all.map((el) => el.textContent));
-
-const compare = (bench: Workbench, a: string, b: string) =>
-  bench.host(
-    async (vscode, a, b) =>
-      void (await vscode.commands.executeCommand("vscode.diff", vscode.Uri.file(a), vscode.Uri.file(b))),
-    bench.path(a),
-    bench.path(b),
-  );
 const action = (bench: Workbench, label: string) => bench.page.locator(`.editor-actions [aria-label^="${label}"]`);
 
 test("the button on a text diff shows it in Raasta, and another goes back", async ({ launch }) => {

@@ -35,6 +35,8 @@ export interface PreviewInitMessage extends PageBases {
 }
 
 export type DiffLayout = "unified" | "split";
+/** The half of a diff that a page shows when VS Code gives each version a page of its own. */
+export type DiffSide = "original" | "modified";
 
 /** Both versions of a document, for the page that shows its changes. */
 export interface DiffTexts {
@@ -54,6 +56,8 @@ export interface DiffInitMessage extends PageBases {
   locale: Locale;
   view: ViewSettings;
   layout: DiffLayout;
+  /** Unset when the page shows both versions. */
+  side?: DiffSide | undefined;
 }
 
 /** Addresses of the two compared documents. */
@@ -78,11 +82,18 @@ export interface SyntaxMessage {
   colors: Record<string, string>;
 }
 
+/** Where the reader is in one half of a diff, for the other half (see `ScrollSync`). */
+export interface ScrollMessage {
+  type: "scroll";
+  position: number;
+}
+
 type LookMessage = { type: "locale"; locale: Locale } | { type: "view"; view: ViewSettings } | SyntaxMessage;
 
 export type PreviewMessage = PreviewInitMessage | LookMessage | { type: "text"; text: string };
 
-export type DiffMessage = DiffInitMessage | LookMessage | DiffContent | { type: "layout"; layout: DiffLayout };
+export type DiffMessage =
+  DiffInitMessage | LookMessage | DiffContent | ScrollMessage | { type: "layout"; layout: DiffLayout };
 
 export type HostMessage =
   | InitMessage
@@ -104,6 +115,7 @@ export type WebviewMessage =
   | { type: "openLink"; href: string }
   | { type: "layout"; layout: DiffLayout }
   | { type: "showSource" }
+  | ScrollMessage
   | { type: "saveImage"; id: number; name: string; mime: string; data: Uint8Array };
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -123,6 +135,8 @@ export function parseWebviewMessage(raw: unknown): WebviewMessage | null {
       return { type: m.type };
     case "layout":
       return m.layout === "unified" || m.layout === "split" ? { type: "layout", layout: m.layout } : null;
+    case "scroll":
+      return isWithin(m.position, 0, Number.MAX_SAFE_INTEGER) ? { type: "scroll", position: m.position } : null;
     case "push":
       return isCount(m.id) && isCount(m.version) && Array.isArray(m.changes)
         ? { type: "push", id: m.id, version: m.version, changes: m.changes }

@@ -24,7 +24,7 @@ interface Client extends SyncClientHandle {
   post(message: HostMessage): void;
 }
 
-export class RaastaEditorProvider implements vscode.CustomTextEditorProvider, vscode.Disposable {
+export class RaastaEditorProvider implements vscode.Disposable {
   private readonly sessions = new Map<string, DocumentSession>();
   private readonly clients = new Map<DocumentSession, Set<Client>>();
   private readonly flushes = new Map<number, () => void>();
@@ -56,7 +56,7 @@ export class RaastaEditorProvider implements vscode.CustomTextEditorProvider, vs
     for (const set of this.clients.values()) for (const client of set) client.post(m);
   }
 
-  async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): Promise<void> {
+  open(document: vscode.TextDocument, panel: vscode.WebviewPanel): vscode.Disposable {
     const session = this.sessionFor(document);
     const clients = this.clients.get(session)!;
     const client: Client = { panel, post: (m) => void panel.webview.postMessage(m) };
@@ -65,13 +65,15 @@ export class RaastaEditorProvider implements vscode.CustomTextEditorProvider, vs
     const { webview } = panel;
     const bases = preparePage(webview, this.extensionUri, document.uri);
 
-    webview.onDidReceiveMessage(async (raw: unknown) => {
+    const messages = webview.onDidReceiveMessage(async (raw: unknown) => {
       const m = parseWebviewMessage(raw);
       if (!m) return;
       if (m.type !== "ready") return this.receive(session, client, m);
       const readOnly = await isReadOnly(document);
       // Joining and reading the text happen together, so no change can fall between them.
       void session.server.enqueue(() => {
+        // The page may be gone by now, as when it turns out to be half of a diff.
+        if (!clients.has(client)) return;
         session.server.add(client);
         client.post({
           type: "init",
@@ -86,15 +88,16 @@ export class RaastaEditorProvider implements vscode.CustomTextEditorProvider, vs
         });
       });
     });
-    panel.onDidDispose(() => {
+    webview.html = pageHtml(webview, this.extensionUri, "main.js");
+    warnAboutSize(document);
+    return new vscode.Disposable(() => {
+      messages.dispose();
       session.server.remove(client);
       clients.delete(client);
       if (clients.size) return;
       this.clients.delete(session);
       this.sessions.delete(document.uri.toString());
     });
-    webview.html = pageHtml(webview, this.extensionUri, "main.js");
-    warnAboutSize(document);
   }
 
   /** Move everything typed so far into the document, for a command that is about to close its editor. */

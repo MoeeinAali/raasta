@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { DIFF_TYPE, isMarkdown, RaastaDiffs } from "./diff-panel.js";
+import { DiffTabs } from "./diff-tabs.js";
 import { RaastaEditorProvider, VIEW_TYPE } from "./editor-provider.js";
 import { PREVIEW_TYPE, RaastaPreviewProvider } from "./preview-provider.js";
 
@@ -23,24 +24,31 @@ async function openWith(provider: RaastaEditorProvider, viewType: string, uri = 
 
 export function activate(context: vscode.ExtensionContext): void {
   const provider = new RaastaEditorProvider(context.extensionUri);
+  const previews = new RaastaPreviewProvider(context.extensionUri);
   const options = (enableFindWidget: boolean) => ({
     supportsMultipleEditorsPerDocument: true,
     // Rebuilding a hidden tab takes several hundred milliseconds and loses the scroll position.
     webviewOptions: { retainContextWhenHidden: true, enableFindWidget },
   });
   const diffs = new RaastaDiffs(context.extensionUri, (uri) => provider.settle(uri));
+  const tabs = new DiffTabs(diffs);
   context.subscriptions.push(
     provider,
+    tabs,
     vscode.window.registerWebviewPanelSerializer(DIFF_TYPE, diffs),
     vscode.commands.registerCommand("raasta.showChanges", (uri?: vscode.Uri) =>
       diffs.show(activeTab()?.input, uri ?? fileOf(activeTab())),
     ),
     vscode.commands.registerCommand("raasta.showTextDiff", () => diffs.showText()),
     // The editor has its own find box, which can also replace.
-    vscode.window.registerCustomEditorProvider(VIEW_TYPE, provider, options(false)),
+    vscode.window.registerCustomEditorProvider(
+      VIEW_TYPE,
+      tabs.editor((document, panel) => provider.open(document, panel)),
+      options(false),
+    ),
     vscode.window.registerCustomEditorProvider(
       PREVIEW_TYPE,
-      new RaastaPreviewProvider(context.extensionUri),
+      tabs.editor((document, panel) => previews.open(document, panel)),
       options(true),
     ),
     vscode.commands.registerCommand("raasta.openInTextEditor", (uri?: vscode.Uri) =>

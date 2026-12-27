@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A diff shown in **Raasta Preview** or **Raasta** now marks what changed. The old and new versions line up and scroll together. Before, they were two separate documents without any marks.
+- A diff shown in **Raasta** is now read-only. Before, its right side could be edited. To edit the file, open it on its own or use the text diff.
+
 ## [vscode-v0.5.0](https://github.com/ahmz1833/raasta/releases/tag/vscode-v0.5.0) — 2026-12-25
 
 - Find and replace: Ctrl+F and Ctrl+H open a new box that works in visual, source and split mode, with match case, whole word, regular expressions and replace all.
