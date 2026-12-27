@@ -1,9 +1,12 @@
 import * as vscode from "vscode";
+import { refOf, type Pair } from "./diff-sides.js";
 
 /** The parts of the built-in Git extension's API that Raasta uses. */
 interface Repository {
   readonly state: { readonly onDidChange: vscode.Event<void> };
   show(ref: string, path: string): Promise<string>;
+  getCommit(ref: string): Promise<{ readonly hash: string }>;
+  getMergeBase(ref1: string, ref2: string): Promise<string | undefined>;
 }
 interface GitApi {
   toGitUri(uri: vscode.Uri, ref: string): vscode.Uri;
@@ -39,6 +42,22 @@ export async function headOf(
     return "changesNew";
   }
   return { original: git.toGitUri(file, "HEAD"), modified: file };
+}
+
+/** Two committed versions with the older one first, or null when neither commit is based on the other. */
+export async function commitOrder(a: vscode.Uri, b: vscode.Uri): Promise<Pair<vscode.Uri> | null> {
+  const refs = [refOf(a), refOf(b)] as const;
+  const repository = (await gitApi())?.getRepository(workingFile(b));
+  if (!repository || !refs[0] || !refs[1]) return null;
+  try {
+    const [x, y] = await Promise.all([repository.getCommit(refs[0]), repository.getCommit(refs[1])]);
+    if (x.hash === y.hash) return null;
+    const base = await repository.getMergeBase(x.hash, y.hash);
+    if (base === x.hash) return { original: a, modified: b };
+    return base === y.hash ? { original: b, modified: a } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The file on disk behind a version that Git holds. */

@@ -10,11 +10,10 @@ export const PREVIEW_TYPE = "raasta.preview";
 const UPDATE_DELAY_MS = 50;
 
 /** Shows a document as Raasta renders it. It never changes the document. */
-export class RaastaPreviewProvider implements vscode.CustomTextEditorProvider {
+export class RaastaPreviewProvider {
   constructor(private readonly extensionUri: vscode.Uri) {}
 
-  resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): void {
-    const { webview } = panel;
+  open(document: vscode.TextDocument, { webview }: vscode.WebviewPanel): vscode.Disposable {
     const bases = preparePage(webview, this.extensionUri, document.uri);
     const post = (m: PreviewMessage) => void webview.postMessage(m);
     let update: ReturnType<typeof setTimeout> | undefined;
@@ -51,10 +50,10 @@ export class RaastaPreviewProvider implements vscode.CustomTextEditorProvider {
           post({ type: "view", view: readView() });
       }),
     ];
-    panel.onDidDispose(() => {
+    webview.html = pageHtml(webview, this.extensionUri, "preview.js");
+    return new vscode.Disposable(() => {
       clearTimeout(update);
       vscode.Disposable.from(...subscriptions).dispose();
     });
-    webview.html = pageHtml(webview, this.extensionUri, "preview.js");
   }
 }

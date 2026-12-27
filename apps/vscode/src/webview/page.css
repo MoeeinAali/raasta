@@ -38,6 +38,27 @@ body {
   height: 100%;
   outline: none;
 }
+/*
+ * Half of a diff. Both columns stay in the page, one on top of the other, so that each row is as high
+ * here as in the other half.
+ */
+.raasta-diff[data-side] .rst-diff :is(.rst-diff-row, .rst-diff-heads) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr);
+}
+.raasta-diff[data-side] .rst-diff :is(.rst-diff-cell, .rst-diff-head) {
+  display: block !important;
+  grid-area: 1 / 1;
+}
+.raasta-diff[data-side="original"] :is(.rst-diff-cell, .rst-diff-head):last-child,
+.raasta-diff[data-side="modified"] :is(.rst-diff-cell, .rst-diff-head):first-child {
+  visibility: hidden;
+}
+.raasta-diff[data-side="original"] .rst-diff-row[data-status="added"]::before,
+.raasta-diff[data-side="modified"] .rst-diff-row[data-status="removed"]::before,
+.raasta-diff[data-side] .rst-diff-layouts {
+  display: none;
+}
 .raasta-notice {
   margin: 0;
   padding: 3rem 2rem;

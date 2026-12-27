@@ -62,18 +62,20 @@ test("keyboard users can dismiss and choose a built-in font", async ({ page }) =
   const normal = page.getByRole("region", { name: "Normal text" });
   const picker = normal.getByRole("combobox", { name: "Built-in font" });
   const add = normal.getByRole("button", { name: "Add built-in" });
+  // Opening the list moves focus to its first font; keys pressed before that go to the picker.
+  const first = page.getByRole("option", { name: "Roboto", exact: true });
   await picker.press("Enter");
-  await expect(page.getByRole("listbox")).toBeVisible();
+  await expect(first).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(picker).toBeFocused();
   await expect(add).toBeDisabled();
   await picker.press("ArrowDown");
-  await expect(page.getByRole("listbox")).toBeVisible();
-  await page.keyboard.press("r");
-  await expect(page.getByRole("option", { name: "Roboto" })).toBeFocused();
+  await expect(first).toBeFocused();
+  await page.keyboard.press("o");
+  await expect(page.getByRole("option", { name: "Open Sans", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(picker).toHaveText("Roboto");
+  await expect(picker).toHaveText("Open Sans");
   await add.click();
-  await expect(normal.getByRole("listitem").first()).toContainText("Roboto");
+  await expect(normal.getByRole("listitem").first()).toContainText("Open Sans");
   await expect(add).toBeDisabled();
 });

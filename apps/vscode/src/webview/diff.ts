@@ -9,6 +9,7 @@ import type {
 } from "../shared/protocol.js";
 import { toLf } from "../shared/text.js";
 import { applyView, preparePage, renderOptions, scrollToAnchor } from "./document.js";
+import { ScrollSync } from "./scroll-sync.js";
 import { applySyntax, requestSyntax, watchTheme } from "./theme.js";
 
 const vscode = acquireVsCodeApi<DiffSource>();
@@ -16,6 +17,8 @@ const post = (message: WebviewMessage) => vscode.postMessage(message);
 const root = document.getElementById("root")!;
 
 let diff: DiffHandle | null = null;
+/** Set when another page shows the other half. */
+let sync: ScrollSync | null = null;
 const notice = document.createElement("p");
 notice.className = "raasta-notice";
 notice.setAttribute("role", "status");
@@ -54,17 +57,22 @@ function setContent(content: DiffContent): void {
 }
 
 function start(init: DiffInitMessage): void {
-  vscode.setState(init.source);
+  // VS Code restores a half by itself, and gives this state to the page that it replaces.
+  if (init.side) root.dataset.side = init.side;
+  else vscode.setState(init.source);
   preparePage(root, "raasta-diff", init, (href) =>
     href.startsWith("#") ? scrollToAnchor(diff!.dom, href) : post({ type: "openLink", href }),
   );
   const created = createDiff(root, {
     ...renderOptions(init),
     layout: init.layout,
+    // A fold opened in one half would leave the other half behind.
+    ...(init.side && { context: false }),
     onLayoutChange: (layout) => post({ type: "layout", layout }),
     onShowSource: () => post({ type: "showSource" }),
   });
   diff = created;
+  if (init.side) sync = new ScrollSync(created.dom, (position) => post({ type: "scroll", position }));
   watchTheme(root, post, (theme) => {
     root.style.colorScheme = theme;
     created.setOptions({ theme });
@@ -87,6 +95,8 @@ window.addEventListener("message", ({ data }: MessageEvent<DiffMessage>) => {
       return diff.setOptions({ locale: data.locale });
     case "view":
       return applyView(root, data.view);
+    case "scroll":
+      return sync?.scrollTo(data.position);
     case "layout":
       return diff.dom.dataset.layout === data.layout ? undefined : diff.setOptions({ layout: data.layout });
   }

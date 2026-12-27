@@ -29,6 +29,8 @@ To read a file without editing it, run **Raasta: Open Preview**, or choose **Raa
 
 Old and new text appear on one page, or side by side. Press `Alt+F5` and `Shift+Alt+F5` to go through the changes. Some changes don't show on a formatted page, such as front matter. Raasta counts those and links to the text diff, and **Show Text Diff** takes you back at any time.
 
+To mark the changes in the diff tab itself, choose **Raasta Preview** in the editor menu at its top right. The old version is on the left and the new one on the right, their blocks line up, and both scroll together.
+
 The view is read-only. Images always come from your current files, so a replaced picture isn't marked as a change.
 
 ## Works like the rest of VS Code
