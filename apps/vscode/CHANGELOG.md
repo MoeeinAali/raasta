@@ -2,8 +2,22 @@
 
 ## Unreleased
 
+## [vscode-v0.6.0](https://github.com/ahmz1833/raasta/releases/tag/vscode-v0.6.0) — 2026-12-27
+
 - A diff shown in **Raasta Preview** or **Raasta** now marks what changed. The old and new versions line up and scroll together. Before, they were two separate documents without any marks.
 - A diff shown in **Raasta** is now read-only. Before, its right side could be edited. To edit the file, open it on its own or use the text diff.
+
+<details>
+<summary>Commit history</summary>
+
+### Features
+
+- mark the changes in a diff shown in Raasta ([b91f725](https://github.com/ahmz1833/raasta/commit/b91f7258c4248d0ea9e1a398788e4190a072c8e7))
+- mark the changes in a diff shown in Raasta ([bfcc647](https://github.com/ahmz1833/raasta/commit/bfcc6473aa497d902ae2ca4c4ba074a400be08a9))
+
+[Full comparison](https://github.com/ahmz1833/raasta/compare/vscode-v0.5.0...vscode-v0.6.0)
+
+</details>
 
 ## [vscode-v0.5.0](https://github.com/ahmz1833/raasta/releases/tag/vscode-v0.5.0) — 2026-12-25
 
